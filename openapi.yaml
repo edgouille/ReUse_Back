@@ -30,6 +30,12 @@ tags:
     description: Objets proposés en don, en prêt ou en échange.
   - name: Réservations
     description: Demandes de don ou de prêt sur l'objet d'un autre membre, et leur suivi.
+  - name: Échanges
+    description: Échanges directs ou circulaires (3 participants au plus) suggérés par le moteur.
+  - name: Sessions
+    description: Connexion et déconnexion.
+  - name: Catégories
+    description: Liste fixe des catégories d'objets.
 
 paths:
   /users:
@@ -437,6 +443,66 @@ paths:
         "409": { $ref: "#/components/responses/ReservationClosed" }
         "422": { $ref: "#/components/responses/NotALoan" }
 
+  /sessions:
+    post:
+      operationId: createSession
+      summary: Se connecter
+      description: |
+        Ouvert aux visiteurs. Vérifie l'email et le mot de passe, puis renvoie un jeton
+        à envoyer ensuite dans l'en-tête `Authorization: Bearer <jeton>`.
+      tags: [Sessions]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewSession" }
+            examples:
+              camille:
+                summary: Camille se connecte
+                value:
+                  email: camille@example.org
+                  password: "un-mot-de-passe-solide"
+      responses:
+        "201":
+          description: Connexion réussie.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/InvalidCredentials" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      operationId: deleteSession
+      summary: Se déconnecter
+      description: Invalide le jeton de la session courante (celui de l'en-tête `Authorization`).
+      tags: [Sessions]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Déconnexion effectuée, le jeton n'est plus accepté.
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /categories:
+    get:
+      operationId: listCategories
+      summary: Lister les catégories
+      description: |
+        Ouvert à tous. Liste fixe et courte, en lecture seule dans le MVP : elle n'est pas paginée.
+      tags: [Catégories]
+      security: []
+      x-unpaginated: true
+      responses:
+        "200":
+          description: Toutes les catégories.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/Category" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -640,6 +706,17 @@ components:
             status: 422
             detail: La réservation 88 est un don, pas un prêt.
 
+    InvalidCredentials:
+      description: Email ou mot de passe incorrect.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/invalid-credentials
+            title: Identifiants incorrects
+            status: 401
+            detail: L'email ou le mot de passe est incorrect.
+
   schemas:
     # --- Erreurs (RFC 9457) ---
     Problem:
@@ -706,6 +783,30 @@ components:
             data:
               type: array
               items: { $ref: "#/components/schemas/Reservation" }
+
+    # --- Sessions ---
+    NewSession:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+    Session:
+      type: object
+      required: [token, expiresAt, user]
+      properties:
+        token: { type: string, minLength: 20, description: "Jeton à envoyer dans `Authorization: Bearer`." }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/Account" }
+
+    # --- Catégories ---
+    Category:
+      type: object
+      required: [id, label]
+      properties:
+        id: { $ref: "#/components/schemas/CategoryId" }
+        label: { type: string, minLength: 2, maxLength: 50, examples: [Sport et vélos] }
 
     # --- Utilisateurs ---
     User:
