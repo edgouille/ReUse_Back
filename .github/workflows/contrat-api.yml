@@ -1,0 +1,22 @@
+# Vérifie le contrat OpenAPI à chaque push et pull request.
+name: Contrat API
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint Spectral (0 error)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint du contrat
+        run: npx --yes @stoplight/spectral-cli@6.17.1 lint openapi.yaml --fail-severity error

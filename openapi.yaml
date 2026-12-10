@@ -774,6 +774,7 @@ components:
         mode: { $ref: "#/components/schemas/ItemMode" }
     ItemUpdate:
       type: object
+      x-all-optional: true
       description: Champs à modifier ; au moins un.
       minProperties: 1
       additionalProperties: false
@@ -841,6 +842,7 @@ components:
         date: { type: string, format: date-time }
     NewCancellation:
       type: object
+      x-all-optional: true
       additionalProperties: false
       properties:
         reason: { type: string, maxLength: 500 }
