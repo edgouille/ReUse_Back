@@ -199,7 +199,7 @@ paths:
 
   /items/{id}:
     parameters:
-      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/ItemId"
     get:
       operationId: getItem
       summary: Consulter un objet
@@ -451,6 +451,13 @@ components:
       required: true
       description: Identifiant de la ressource.
       schema: { type: integer, format: int64, minimum: 1 }
+    ItemId:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de l'objet (301 à 330 dans les données de démonstration).
+      schema: { type: integer, format: int64, minimum: 1 }
+      example: 301
     Page:
       name: page
       in: query

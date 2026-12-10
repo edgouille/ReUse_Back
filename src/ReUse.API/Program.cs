@@ -43,6 +43,8 @@ builder.Services.AddHealthChecks();
 var app = builder.Build();
 
 app.UseExceptionHandler();
+// Les 404 sans corps (route inconnue ou pas encore implémentée) sortent aussi en problem+json.
+app.UseStatusCodePages();
 app.UseHttpsRedirection();
 
 app.MapControllers();
