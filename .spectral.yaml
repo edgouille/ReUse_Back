@@ -63,18 +63,25 @@ rules:
       function: truthy
 
   collections-are-paginated:
-    description: Les listes (GET sur une collection) acceptent page et pageSize.
+    description: >-
+      Les listes (GET sur une collection racine) acceptent page et pageSize,
+      sauf une petite liste fixe marquée x-unpaginated: true (ex. /categories).
     severity: error
     given: "$.paths[?(!@property.match(/\\}$/) && !@property.match(/\\/[a-z-]+\\/\\{/))].get"
     then:
-      field: parameters
       function: schema
       functionOptions:
         schema:
-          type: array
-          allOf:
-            - contains: { type: object, properties: { name: { const: page } }, required: [name] }
-            - contains: { type: object, properties: { name: { const: pageSize } }, required: [name] }
+          anyOf:
+            - required: [x-unpaginated]
+              properties: { x-unpaginated: { const: true } }
+            - required: [parameters]
+              properties:
+                parameters:
+                  type: array
+                  allOf:
+                    - contains: { type: object, properties: { name: { const: page } }, required: [name] }
+                    - contains: { type: object, properties: { name: { const: pageSize } }, required: [name] }
 
   schemas-have-required:
     description: >-
