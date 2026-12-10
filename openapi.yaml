@@ -539,6 +539,23 @@ paths:
   /reservations/{id}/decision:
     parameters:
       - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getReservationDecision
+      summary: Consulter la décision du propriétaire
+      description: Réservé au demandeur, au propriétaire de l'objet et aux administrateurs. 404 si réservation inconnue ou pas encore décidée.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: La décision prise.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decision" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       operationId: decideReservation
       summary: Accepter ou refuser une demande
@@ -574,6 +591,23 @@ paths:
   /reservations/{id}/cancellation:
     parameters:
       - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getReservationCancellation
+      summary: Consulter l'annulation d'une réservation
+      description: Réservé au demandeur, au propriétaire de l'objet et aux administrateurs. 404 si réservation inconnue ou non annulée.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: L'annulation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cancellation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       operationId: cancelReservation
       summary: Annuler une réservation
@@ -611,6 +645,23 @@ paths:
   /reservations/{id}/return:
     parameters:
       - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getReservationReturn
+      summary: Consulter le retour d'un prêt
+      description: Réservé au demandeur, au propriétaire de l'objet et aux administrateurs. 404 si réservation inconnue ou prêt pas encore rendu.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Le retour enregistré.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Return" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       operationId: returnReservation
       summary: Déclarer un prêt rendu
