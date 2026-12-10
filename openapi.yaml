@@ -253,6 +253,197 @@ paths:
         "409": { $ref: "#/components/responses/ItemEngaged" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
+  /items/{id}/photos:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: listItemPhotos
+      summary: Lister les photos d'un objet
+      description: Ouvert à tous. Les photos sont triées dans l'ordre d'ajout.
+      tags: [Objets]
+      security: []
+      responses:
+        "200":
+          description: Les photos de l'objet (5 au plus).
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 5
+                items: { $ref: "#/components/schemas/Photo" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: addItemPhoto
+      summary: Ajouter une photo
+      description: |
+        Réservé au propriétaire. Une image JPEG, PNG ou WebP de 5 Mo au plus ;
+        5 photos au plus par objet.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/NewPhoto" }
+            examples:
+              photo-velo:
+                summary: Camille ajoute une photo de son vélo
+                value:
+                  file: "(contenu binaire de velo.jpg)"
+      responses:
+        "201":
+          description: Photo ajoutée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/PhotoRejected" }
+
+  /items/{id}/interests:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: listItemInterests
+      summary: Lister les intérêts pour un objet
+      description: |
+        Réservé au propriétaire de l'objet, aux administrateurs et au moteur de suggestions.
+        Chaque intérêt est l'arête « ce membre veut cet objet » du graphe des échanges.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Les intérêts marqués sur l'objet.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Interest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: addItemInterest
+      summary: Marquer son intérêt pour un objet
+      description: |
+        Réservé aux membres : « je prendrais cet objet en échange ». Seulement sur un objet
+        en mode `exchange` qui n'est pas le sien. Pas de corps : le membre vient de
+        l'authentification.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Intérêt enregistré.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Interest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InterestAlreadyExists" }
+        "422": { $ref: "#/components/responses/InterestRejected" }
+    delete:
+      operationId: removeItemInterest
+      summary: Retirer son intérêt pour un objet
+      description: |
+        Réservé aux membres. Retire l'intérêt de l'appelant sur cet objet (le membre vient
+        de l'authentification, faute d'URI propre à un intérêt).
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Intérêt retiré.
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /items/{id}/passport:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getItemPassport
+      summary: Consulter le passeport d'un objet
+      description: |
+        Ouvert à tous. Le passeport retrace la vie de l'objet sans révéler l'identité de
+        ses propriétaires successifs. Son URL est celle encodée dans le QR code de l'objet.
+      tags: [Objets]
+      security: []
+      responses:
+        "200":
+          description: Le passeport de l'objet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Passport" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /items/{id}/transfers:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: listItemTransfers
+      summary: Lister les transferts de propriété d'un objet
+      description: Réservé au propriétaire actuel et aux administrateurs.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Les transferts, du plus ancien au plus récent.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Transfer" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: createItemTransfer
+      summary: Transférer la propriété d'un objet
+      description: |
+        Don : le propriétaire confirme la remise, à partir d'une réservation acceptée (`reservationId`).
+        Échange : le système crée un transfert par objet quand l'échange est conclu (`exchangeId`).
+        Un prêt ne crée jamais de transfert.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTransfer" }
+            examples:
+              don:
+                summary: Camille confirme avoir donné son vélo à Yanis
+                value:
+                  reservationId: 88
+              echange:
+                summary: Le système transfère la platine après un échange conclu
+                value:
+                  exchangeId: 501
+      responses:
+        "201":
+          description: Transfert enregistré ; l'objet change de propriétaire.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transfer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/AlreadyTransferred" }
+        "422": { $ref: "#/components/responses/TransferRejected" }
+
   /reservations:
     get:
       operationId: listReservations
@@ -706,6 +897,105 @@ components:
             status: 422
             detail: La réservation 88 est un don, pas un prêt.
 
+    PayloadTooLarge:
+      description: Fichier trop volumineux (5 Mo au plus).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/file-too-large
+            title: Fichier trop volumineux
+            status: 413
+            detail: La photo fait 8 Mo, la limite est de 5 Mo.
+    PhotoRejected:
+      description: |
+        Photo refusée : format non accepté (`validation-error`) ou objet qui a déjà
+        5 photos (`too-many-photos`). Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          examples:
+            format:
+              summary: Format non accepté
+              value:
+                type: /problems/validation-error
+                title: Requête invalide
+                status: 422
+                detail: Un ou plusieurs champs sont invalides.
+                errors:
+                  file: ["Formats acceptés : JPEG, PNG, WebP."]
+            trop-de-photos:
+              summary: Déjà 5 photos
+              value:
+                type: /problems/too-many-photos
+                title: Trop de photos
+                status: 422
+                detail: L'objet 301 a déjà 5 photos.
+    InterestAlreadyExists:
+      description: L'appelant a déjà marqué son intérêt pour cet objet.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/interest-already-exists
+            title: Intérêt déjà marqué
+            status: 409
+            detail: Vous avez déjà marqué votre intérêt pour l'objet 320.
+    InterestRejected:
+      description: |
+        Intérêt refusé : objet personnel (`own-item`) ou objet qui n'est pas en mode
+        échange (`mode-mismatch`). Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          examples:
+            propre-objet:
+              summary: Intérêt sur son propre objet
+              value:
+                type: /problems/own-item
+                title: Objet personnel
+                status: 422
+                detail: Vous ne pouvez pas marquer d'intérêt pour votre propre objet.
+            pas-en-echange:
+              summary: Objet proposé en don
+              value:
+                type: /problems/mode-mismatch
+                title: Mode incompatible
+                status: 422
+                detail: L'objet 301 est proposé en don, pas en échange.
+    AlreadyTransferred:
+      description: Un transfert existe déjà pour cette réservation ou cet échange.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/already-transferred
+            title: Déjà transféré
+            status: 409
+            detail: La réservation 88 a déjà donné lieu à un transfert.
+    TransferRejected:
+      description: |
+        Transfert refusé : champ invalide (`validation-error`), réservation non acceptée ou
+        échange non conclu (`not-accepted`), prêt (`mode-mismatch`). Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          examples:
+            pret:
+              summary: Transfert demandé pour un prêt
+              value:
+                type: /problems/mode-mismatch
+                title: Mode incompatible
+                status: 422
+                detail: Un prêt ne transfère pas la propriété.
+            non-acceptee:
+              summary: Réservation pas encore acceptée
+              value:
+                type: /problems/not-accepted
+                title: Réservation non acceptée
+                status: 422
+                detail: La réservation 88 n'a pas été acceptée.
+
     InvalidCredentials:
       description: Email ou mot de passe incorrect.
       content:
@@ -892,6 +1182,74 @@ components:
         category: { $ref: "#/components/schemas/CategoryId" }
         mode: { $ref: "#/components/schemas/ItemMode" }
         available: { type: boolean }
+
+    Photo:
+      type: object
+      required: [id, url, createdAt]
+      properties:
+        id: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [4001] }
+        url: { type: string, format: uri-reference, readOnly: true, examples: [/media/items/301/4001.jpg] }
+        createdAt: { type: string, format: date-time, readOnly: true }
+    NewPhoto:
+      type: object
+      required: [file]
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          description: L'image (JPEG, PNG ou WebP, 5 Mo au plus).
+          contentMediaType: application/octet-stream
+    Interest:
+      type: object
+      required: [userId, itemId, createdAt]
+      properties:
+        userId: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [13] }
+        itemId: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [310] }
+        createdAt: { type: string, format: date-time, readOnly: true }
+    Passport:
+      type: object
+      required: [itemId, createdAt, entries]
+      properties:
+        itemId: { type: integer, format: int64, minimum: 1, examples: [301] }
+        createdAt: { type: string, format: date-time }
+        entries:
+          type: array
+          description: Les étapes de la vie de l'objet, de la plus ancienne à la plus récente.
+          items:
+            type: object
+            required: [type, date]
+            properties:
+              type:
+                type: string
+                description: "`created` : publication ; `transferred` : changement de propriétaire."
+                enum: [created, transferred]
+              date: { type: string, format: date-time }
+              via:
+                type: [string, "null"]
+                description: Pour un transfert, comment l'objet a circulé.
+                enum: [donation, exchange, null]
+    Transfer:
+      type: object
+      required: [fromUserId, toUserId, date]
+      properties:
+        fromUserId: { type: integer, format: int64, minimum: 1, examples: [12] }
+        toUserId: { type: integer, format: int64, minimum: 1, examples: [13] }
+        reservationId: { type: [integer, "null"], format: int64, minimum: 1 }
+        exchangeId: { type: [integer, "null"], format: int64, minimum: 1 }
+        date: { type: string, format: date-time }
+    NewTransfer:
+      description: Une réservation (don) ou un échange, jamais les deux.
+      oneOf:
+        - type: object
+          required: [reservationId]
+          additionalProperties: false
+          properties:
+            reservationId: { type: integer, format: int64, minimum: 1 }
+        - type: object
+          required: [exchangeId]
+          additionalProperties: false
+          properties:
+            exchangeId: { type: integer, format: int64, minimum: 1 }
 
     # --- Réservations ---
     ReservationStatus:
