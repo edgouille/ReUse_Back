@@ -1,0 +1,92 @@
+# Règles de lint du contrat OpenAPI (openapi.yaml).
+# Lancer : npx @stoplight/spectral-cli lint openapi.yaml
+# Objectif : 0 error. Un warning se corrige ou se justifie en revue.
+extends: ["spectral:oas"]
+
+rules:
+  # Les règles standard qu'on veut bloquantes, pas seulement signalées.
+  operation-tags: error
+  operation-operationId: error
+  operation-description: error
+  info-contact: error
+  oas3-api-servers: error
+
+  path-kebab-case:
+    description: Les chemins sont en minuscules, avec des tirets ; les paramètres en camelCase.
+    severity: error
+    given: "$.paths[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(/([a-z0-9-]+|\\{[a-z][a-zA-Z0-9]*\\}))+$"
+
+  operation-id-camel-case:
+    description: Les operationId sont en camelCase, verbe en tête (listItems, getItem…).
+    severity: error
+    given: "$.paths[*][get,post,put,patch,delete].operationId"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[a-z]+[A-Z][a-zA-Z]*$"
+
+  operation-summary:
+    description: Chaque opération a un résumé court.
+    severity: error
+    given: "$.paths[*][get,post,put,patch,delete]"
+    then:
+      field: summary
+      function: truthy
+
+  errors-are-problem-json:
+    description: Les réponses 4xx et 5xx sont en application/problem+json (RFC 9457).
+    message: "{{property}} : une erreur doit être servie en application/problem+json."
+    severity: error
+    given: "$.paths[*][*].responses[?(@property.match(/^[45]/))].content"
+    then:
+      field: application/problem+json
+      function: truthy
+
+  errors-have-no-plain-json:
+    description: Une erreur n'est jamais servie en application/json.
+    severity: error
+    given: "$.paths[*][*].responses[?(@property.match(/^[45]/))].content"
+    then:
+      field: application/json
+      function: falsy
+
+  request-body-has-example:
+    description: Chaque corps de requête a au moins un exemple nommé.
+    severity: error
+    given: "$.paths[*][post,put,patch].requestBody.content[*]"
+    then:
+      field: examples
+      function: truthy
+
+  collections-are-paginated:
+    description: Les listes (GET sur une collection) acceptent page et pageSize.
+    severity: error
+    given: "$.paths[?(!@property.match(/\\}$/) && !@property.match(/\\/[a-z-]+\\/\\{/))].get"
+    then:
+      field: parameters
+      function: schema
+      functionOptions:
+        schema:
+          type: array
+          allOf:
+            - contains: { type: object, properties: { name: { const: page } }, required: [name] }
+            - contains: { type: object, properties: { name: { const: pageSize } }, required: [name] }
+
+  schemas-have-required:
+    description: >-
+      Chaque schéma objet de components liste ses champs obligatoires (required),
+      ou déclare explicitement x-all-optional: true quand tous ses champs sont facultatifs.
+    severity: error
+    given: "$.components.schemas[?(@.type == 'object' && @.properties)]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: [required]
+            - required: [x-all-optional]
+              properties: { x-all-optional: { const: true } }

@@ -1,0 +1,866 @@
+openapi: 3.1.0
+info:
+  title: API ReUse
+  version: 0.1.0
+  summary: Dons, prêts et échanges d'objets entre particuliers.
+  description: |
+    Contrat de l'API REST de ReUse (périmètre MVP, voir `docs/adr/0001-mvp-scope.md`).
+
+    Ce contrat est écrit à la main (design-first) : le code doit le respecter,
+    pas l'inverse. Il couvre trois ressources liées :
+
+    - **Utilisateurs** (`/users`) : les membres de la plateforme ;
+    - **Objets** (`/items`) : les objets proposés en don, en prêt ou en échange, chacun appartenant à un utilisateur ;
+    - **Réservations** (`/reservations`) : la demande d'un utilisateur sur l'objet d'un autre.
+
+    Conventions : JSON, noms de champs en anglais `camelCase`, dates au format ISO 8601.
+  contact:
+    name: Edgar André
+    url: https://github.com/edgouille/ReUse_Back
+  license:
+    name: Tous droits réservés
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://localhost:5242
+    description: Développement local (dotnet run --project src/ReUse.API)
+tags:
+  - name: Utilisateurs
+    description: Inscription et profils des membres.
+  - name: Objets
+    description: Objets proposés en don, en prêt ou en échange.
+  - name: Réservations
+    description: Demandes de don ou de prêt sur l'objet d'un autre membre, et leur suivi.
+
+paths:
+  /users:
+    get:
+      operationId: listUsers
+      summary: Lister les utilisateurs
+      description: Réservé aux administrateurs.
+      tags: [Utilisateurs]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Une page d'utilisateurs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: createUser
+      summary: S'inscrire
+      description: Crée un compte membre. Ouvert aux visiteurs.
+      tags: [Utilisateurs]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewUser" }
+            examples:
+              camille:
+                summary: Camille crée son compte
+                value:
+                  displayName: Camille
+                  email: camille@example.org
+                  password: "un-mot-de-passe-solide"
+      responses:
+        "201":
+          description: Compte créé.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/EmailAlreadyUsed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getUser
+      summary: Consulter un profil public
+      description: Ouvert à tous. L'email n'est pas renvoyé.
+      tags: [Utilisateurs]
+      security: []
+      responses:
+        "200":
+          description: Le profil public.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      operationId: updateUser
+      summary: Modifier un profil
+      description: Réservé à l'utilisateur lui-même ou à un administrateur.
+      tags: [Utilisateurs]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+            examples:
+              nouveau-nom:
+                summary: Camille complète son nom affiché
+                value:
+                  displayName: Camille D.
+      responses:
+        "200":
+          description: Le profil modifié.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /items:
+    get:
+      operationId: listItems
+      summary: Rechercher des objets
+      description: Ouvert à tous, visiteurs compris. Tous les filtres sont facultatifs et se combinent.
+      tags: [Objets]
+      security: []
+      parameters:
+        - name: q
+          in: query
+          description: Texte recherché dans le titre et la description.
+          schema: { type: string, minLength: 2, maxLength: 100 }
+        - name: mode
+          in: query
+          description: Mode de l'objet.
+          schema: { $ref: "#/components/schemas/ItemMode" }
+        - name: category
+          in: query
+          description: Identifiant de catégorie.
+          schema: { $ref: "#/components/schemas/CategoryId" }
+        - name: available
+          in: query
+          description: "`true` pour n'avoir que les objets disponibles."
+          schema: { type: boolean }
+        - name: ownerId
+          in: query
+          description: Objets d'un propriétaire donné.
+          schema: { type: integer, format: int64, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Une page d'objets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ItemPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: createItem
+      summary: Publier un objet
+      description: Réservé aux membres. L'auteur devient le propriétaire de l'objet.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewItem" }
+            examples:
+              velo:
+                summary: Camille donne un vélo d'enfant
+                value:
+                  title: Vélo enfant 16 pouces
+                  description: Bon état, freins révisés.
+                  category: sport
+                  mode: donation
+      responses:
+        "201":
+          description: Objet publié.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /items/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getItem
+      summary: Consulter un objet
+      description: Ouvert à tous, visiteurs compris.
+      tags: [Objets]
+      security: []
+      responses:
+        "200":
+          description: L'objet demandé.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      operationId: updateItem
+      summary: Modifier un objet
+      description: |
+        Réservé au propriétaire ou à un administrateur. Pour retirer un objet,
+        on passe `available` à `false` : il n'y a pas de suppression, car le
+        passeport de l'objet survit à son propriétaire.
+      tags: [Objets]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ItemUpdate" }
+            examples:
+              retrait:
+                summary: Camille retire son vélo
+                value:
+                  available: false
+      responses:
+        "200":
+          description: L'objet modifié.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ItemEngaged" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /reservations:
+    get:
+      operationId: listReservations
+      summary: Lister mes réservations
+      description: |
+        Un membre voit les réservations qu'il a demandées et celles qui portent sur ses objets.
+        Un administrateur voit tout.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          description: "`requester` : celles que j'ai demandées ; `owner` : celles qui portent sur mes objets."
+          schema: { type: string, enum: [requester, owner] }
+        - name: status
+          in: query
+          description: Statut des réservations.
+          schema: { $ref: "#/components/schemas/ReservationStatus" }
+        - name: itemId
+          in: query
+          description: Réservations d'un objet donné.
+          schema: { type: integer, format: int64, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Une page des réservations visibles par l'appelant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReservationPage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: createReservation
+      summary: Demander un objet
+      description: |
+        Réservé aux membres, qui deviennent le demandeur. Le type (don ou prêt) vient du
+        mode de l'objet. Pour un prêt, `startDate` et `endDate` sont obligatoires. Un objet
+        en mode `exchange` ne se réserve pas : il ne circule que par les échanges.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewReservation" }
+            examples:
+              pret-week-end:
+                summary: Yanis emprunte une tente pour un week-end
+                value:
+                  itemId: 302
+                  message: Pour un week-end en Bretagne.
+                  startDate: "2026-11-07"
+                  endDate: "2026-11-09"
+      responses:
+        "201":
+          description: Demande enregistrée, en attente de la décision du propriétaire.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409": { $ref: "#/components/responses/ItemUnavailable" }
+        "422": { $ref: "#/components/responses/ReservationRejected" }
+
+  /reservations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getReservation
+      summary: Consulter une réservation
+      description: |
+        Réservé au demandeur, au propriétaire de l'objet et aux administrateurs.
+        Une fois la réservation acceptée, `contactEmail` donne l'email de l'autre partie.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: La réservation demandée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /reservations/{id}/decision:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: decideReservation
+      summary: Accepter ou refuser une demande
+      description: Réservé au propriétaire de l'objet, sur une réservation en attente (`pending`).
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewDecision" }
+            examples:
+              acceptation:
+                summary: Camille accepte la demande de Yanis
+                value:
+                  decision: accepted
+      responses:
+        "201":
+          description: Décision enregistrée. La réservation passe à `accepted` ou `declined`.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decision" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationClosed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /reservations/{id}/cancellation:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: cancelReservation
+      summary: Annuler une réservation
+      description: |
+        Réservé au demandeur et au propriétaire, sur une réservation `pending` ou `accepted`.
+        Le job d'expiration utilise la même ressource (`cancelledBy` vaut alors `null`).
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewCancellation" }
+            examples:
+              report:
+                summary: Yanis annule, son week-end est reporté
+                value:
+                  reason: Week-end reporté.
+      responses:
+        "201":
+          description: Réservation annulée.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cancellation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationClosed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /reservations/{id}/return:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: returnReservation
+      summary: Déclarer un prêt rendu
+      description: |
+        Réservé au propriétaire, sur un prêt accepté. Retour simple : pas de gestion
+        des retards ni de relances dans le MVP. Pas de corps de requête.
+      tags: [Réservations]
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Retour enregistré. La réservation passe à `returned`.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Return" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationClosed" }
+        "422": { $ref: "#/components/responses/NotALoan" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Jeton obtenu à la connexion (ressource `/sessions`, hors de ce contrat).
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Identifiant de la ressource.
+      schema: { type: integer, format: int64, minimum: 1 }
+    Page:
+      name: page
+      in: query
+      description: Numéro de page, à partir de 1.
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      description: Éléments par page, 100 au plus.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  headers:
+    Location:
+      description: URI de la ressource créée.
+      schema: { type: string, format: uri-reference }
+
+  # Une réponse par genre d'erreur, écrite une fois et pointée par les opérations.
+  # Toutes en application/problem+json (RFC 9457).
+  responses:
+    BadRequest:
+      description: Corps de requête illisible (JSON mal formé).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/bad-request
+            title: Requête illisible
+            status: 400
+            detail: Le corps de la requête n'est pas un JSON valide.
+    Unauthenticated:
+      description: Route protégée appelée sans être connecté.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/unauthenticated
+            title: Connexion requise
+            status: 401
+            detail: Connectez-vous pour effectuer cette action.
+    Forbidden:
+      description: Connecté, mais sans le rôle ou les droits requis.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/forbidden
+            title: Accès refusé
+            status: 403
+            detail: Seul le propriétaire de l'objet peut le modifier.
+    NotFound:
+      description: La ressource désignée dans le chemin n'existe pas.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/not-found
+            title: Ressource introuvable
+            status: 404
+            detail: L'objet 999 n'existe pas.
+            instance: /items/999
+    ValidationError:
+      description: |
+        Un champ, un filtre ou un paramètre est invalide. Le client lit `errors` :
+        pour chaque champ en faute, la liste des messages à afficher.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          example:
+            type: /problems/validation-error
+            title: Requête invalide
+            status: 422
+            detail: Un ou plusieurs champs sont invalides.
+            instance: /items
+            errors:
+              mode: ["Valeurs permises : donation, loan, exchange."]
+              title: ["Le titre est obligatoire."]
+    EmailAlreadyUsed:
+      description: Inscription avec un email déjà utilisé.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/email-already-used
+            title: Email déjà utilisé
+            status: 409
+            detail: Un compte existe déjà avec cet email.
+    ItemEngaged:
+      description: L'objet est engagé dans une réservation ou un échange en cours.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/item-engaged
+            title: Objet engagé
+            status: 409
+            detail: L'objet 301 fait l'objet d'une réservation acceptée.
+    ItemUnavailable:
+      description: L'objet est indisponible ou déjà réservé.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/item-unavailable
+            title: Objet indisponible
+            status: 409
+            detail: L'objet 301 est déjà réservé.
+            instance: /reservations
+    ReservationRejected:
+      description: |
+        Demande invalide : champ invalide (`validation-error`), objet inconnu ou
+        appartenant au demandeur (`own-item`), objet en mode échange (`mode-mismatch`),
+        période de prêt absente ou incohérente (`invalid-period`). Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          examples:
+            periode-invalide:
+              summary: Prêt sans période cohérente
+              value:
+                type: /problems/invalid-period
+                title: Période de prêt invalide
+                status: 422
+                detail: La date de fin doit suivre la date de début.
+                instance: /reservations
+                errors:
+                  endDate: ["Doit être postérieure à startDate."]
+            propre-objet:
+              summary: Réservation de son propre objet
+              value:
+                type: /problems/own-item
+                title: Objet personnel
+                status: 422
+                detail: Vous ne pouvez pas réserver votre propre objet.
+                instance: /reservations
+            mode-echange:
+              summary: Réservation d'un objet en mode échange
+              value:
+                type: /problems/mode-mismatch
+                title: Mode incompatible
+                status: 422
+                detail: L'objet 310 ne circule que par échange.
+                instance: /reservations
+    ReservationClosed:
+      description: |
+        L'action ne correspond plus à l'état de la réservation : déjà décidée,
+        déjà annulée, déjà rendue ou pas encore acceptée. Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            deja-annulee:
+              summary: Réservation déjà annulée
+              value:
+                type: /problems/already-cancelled
+                title: Déjà annulée
+                status: 409
+                detail: La réservation 89 est déjà annulée.
+            deja-decidee:
+              summary: Décision déjà prise
+              value:
+                type: /problems/already-decided
+                title: Déjà décidée
+                status: 409
+                detail: La réservation 89 a déjà été acceptée.
+            pas-acceptee:
+              summary: Retour d'un prêt non accepté
+              value:
+                type: /problems/not-accepted
+                title: Réservation non acceptée
+                status: 409
+                detail: La réservation 89 n'a pas été acceptée.
+    NotALoan:
+      description: Paramètre invalide, ou retour déclaré sur un don (`mode-mismatch`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          example:
+            type: /problems/mode-mismatch
+            title: Mode incompatible
+            status: 422
+            detail: La réservation 88 est un don, pas un prêt.
+
+  schemas:
+    # --- Erreurs (RFC 9457) ---
+    Problem:
+      type: object
+      description: Problem Details for HTTP APIs (RFC 9457). Des champs d'extension sont permis.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Identifie le genre d'erreur ; c'est ce champ que le client teste.
+          examples: [/problems/not-found]
+        title: { type: string, description: "Résumé lisible, identique pour un même `type`." }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, description: Explication propre à cette occurrence. }
+        instance: { type: string, format: uri-reference }
+      additionalProperties: true
+    ValidationProblem:
+      description: Un `Problem` qui détaille les champs en faute.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            errors:
+              type: object
+              description: Pour chaque champ en faute, ses messages.
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+    # --- Pagination ---
+    PageMeta:
+      type: object
+      description: Champs communs à toutes les listes paginées.
+      required: [page, pageSize, totalItems]
+      properties:
+        page: { type: integer, minimum: 1, examples: [1] }
+        pageSize: { type: integer, minimum: 1, maximum: 100, examples: [20] }
+        totalItems: { type: integer, minimum: 0, examples: [42] }
+    UserPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/User" }
+    ItemPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/ItemSummary" }
+    ReservationPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/Reservation" }
+
+    # --- Utilisateurs ---
+    User:
+      type: object
+      description: Profil public d'un membre.
+      required: [id, displayName, createdAt]
+      properties:
+        id: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [12] }
+        displayName: { type: string, minLength: 2, maxLength: 50, examples: [Camille] }
+        createdAt: { type: string, format: date-time, readOnly: true }
+    Account:
+      description: Profil complet, visible par le membre lui-même et les administrateurs.
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          required: [email, role]
+          properties:
+            email: { type: string, format: email, maxLength: 254, examples: [camille@example.org] }
+            role: { type: string, enum: [member, admin], readOnly: true }
+    NewUser:
+      type: object
+      required: [displayName, email, password]
+      additionalProperties: false
+      properties:
+        displayName: { type: string, minLength: 2, maxLength: 50 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
+    UserUpdate:
+      type: object
+      required: [displayName]
+      additionalProperties: false
+      properties:
+        displayName: { type: string, minLength: 2, maxLength: 50 }
+
+    # --- Objets ---
+    ItemMode:
+      type: string
+      description: "`donation` : don ; `loan` : prêt ; `exchange` : échange uniquement."
+      enum: [donation, loan, exchange]
+    CategoryId:
+      type: string
+      description: Identifiant d'une catégorie de la liste fixe du MVP (ressource `/categories`, hors de ce contrat).
+      pattern: "^[a-z][a-z-]{1,29}$"
+      examples: [sport]
+    ItemSummary:
+      type: object
+      description: Un objet tel qu'il apparaît dans une liste.
+      required: [id, title, category, mode, available, ownerId]
+      properties:
+        id: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [301] }
+        title: { type: string, minLength: 3, maxLength: 100, examples: [Vélo enfant 16 pouces] }
+        category: { $ref: "#/components/schemas/CategoryId" }
+        mode: { $ref: "#/components/schemas/ItemMode" }
+        available: { type: boolean, description: "`false` si l'objet est retiré ou engagé." }
+        ownerId: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [12] }
+    Item:
+      description: Un objet, en détail.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - type: object
+          required: [description, createdAt]
+          properties:
+            description: { type: string, maxLength: 2000, examples: ["Bon état, freins révisés."] }
+            createdAt: { type: string, format: date-time, readOnly: true }
+    NewItem:
+      type: object
+      required: [title, description, category, mode]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 3, maxLength: 100 }
+        description: { type: string, maxLength: 2000 }
+        category: { $ref: "#/components/schemas/CategoryId" }
+        mode: { $ref: "#/components/schemas/ItemMode" }
+    ItemUpdate:
+      type: object
+      x-all-optional: true
+      description: Champs à modifier ; au moins un.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 3, maxLength: 100 }
+        description: { type: string, maxLength: 2000 }
+        category: { $ref: "#/components/schemas/CategoryId" }
+        mode: { $ref: "#/components/schemas/ItemMode" }
+        available: { type: boolean }
+
+    # --- Réservations ---
+    ReservationStatus:
+      type: string
+      description: |
+        `pending` : en attente du propriétaire ; `accepted` : acceptée ; `declined` : refusée ;
+        `cancelled` : annulée ; `returned` : prêt rendu.
+      enum: [pending, accepted, declined, cancelled, returned]
+    Reservation:
+      type: object
+      required: [id, itemId, requesterId, type, status, createdAt]
+      properties:
+        id: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [89] }
+        itemId: { type: integer, format: int64, minimum: 1, examples: [302] }
+        requesterId: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [13] }
+        type:
+          type: string
+          description: Vient du mode de l'objet.
+          enum: [donation, loan]
+          readOnly: true
+        status:
+          $ref: "#/components/schemas/ReservationStatus"
+          readOnly: true
+        message: { type: [string, "null"], maxLength: 500 }
+        startDate: { type: [string, "null"], format: date, description: Début du prêt (prêt seulement). }
+        endDate: { type: [string, "null"], format: date, description: Fin du prêt (prêt seulement). }
+        contactEmail:
+          type: [string, "null"]
+          format: email
+          readOnly: true
+          description: Email de l'autre partie, révélé une fois la réservation acceptée.
+        createdAt: { type: string, format: date-time, readOnly: true }
+    NewReservation:
+      type: object
+      required: [itemId]
+      additionalProperties: false
+      properties:
+        itemId: { type: integer, format: int64, minimum: 1 }
+        message: { type: string, maxLength: 500 }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+    NewDecision:
+      type: object
+      required: [decision]
+      additionalProperties: false
+      properties:
+        decision: { type: string, enum: [accepted, declined] }
+        reason: { type: string, maxLength: 500 }
+    Decision:
+      type: object
+      required: [reservationId, decision, date]
+      properties:
+        reservationId: { type: integer, format: int64, minimum: 1 }
+        decision: { type: string, enum: [accepted, declined] }
+        reason: { type: [string, "null"], maxLength: 500 }
+        date: { type: string, format: date-time }
+    NewCancellation:
+      type: object
+      x-all-optional: true
+      additionalProperties: false
+      properties:
+        reason: { type: string, maxLength: 500 }
+    Cancellation:
+      type: object
+      required: [reservationId, cancelledBy, date]
+      properties:
+        reservationId: { type: integer, format: int64, minimum: 1 }
+        cancelledBy:
+          type: [integer, "null"]
+          format: int64
+          minimum: 1
+          description: Auteur de l'annulation ; `null` pour une expiration.
+        reason: { type: [string, "null"], maxLength: 500, examples: [Week-end reporté.] }
+        date: { type: string, format: date-time }
+    Return:
+      type: object
+      required: [reservationId, date]
+      properties:
+        reservationId: { type: integer, format: int64, minimum: 1 }
+        date: { type: string, format: date-time }
