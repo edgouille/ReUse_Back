@@ -22,11 +22,21 @@ jobs:
       - name: Lint du contrat
         run: npx --yes @stoplight/spectral-cli@6.17.1 lint openapi.yaml --fail-severity error
 
+  tests:
+    name: Tests (réponses validées par le contrat)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test
+
   # Publie la documentation (Redoc) sur GitHub Pages, seulement depuis main.
   # Prérequis, une seule fois : Settings > Pages > Source = « GitHub Actions ».
   doc:
     name: Publier la documentation
-    needs: lint
+    needs: [lint, tests]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
