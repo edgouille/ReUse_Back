@@ -645,7 +645,7 @@ components:
           format: uri-reference
           description: Identifie le genre d'erreur ; c'est ce champ que le client teste.
           examples: [/problems/not-found]
-        title: { type: string, description: Résumé lisible, identique pour un même `type`. }
+        title: { type: string, description: "Résumé lisible, identique pour un même `type`." }
         status: { type: integer, minimum: 400, maximum: 599 }
         detail: { type: string, description: Explication propre à cette occurrence. }
         instance: { type: string, format: uri-reference }
@@ -761,7 +761,7 @@ components:
         - type: object
           required: [description, createdAt]
           properties:
-            description: { type: string, maxLength: 2000, examples: [Bon état, freins révisés.] }
+            description: { type: string, maxLength: 2000, examples: ["Bon état, freins révisés."] }
             createdAt: { type: string, format: date-time, readOnly: true }
     NewItem:
       type: object
