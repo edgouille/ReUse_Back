@@ -7,11 +7,17 @@ info:
     Contrat de l'API REST de ReUse (périmètre MVP, voir `docs/adr/0001-mvp-scope.md`).
 
     Ce contrat est écrit à la main (design-first) : le code doit le respecter,
-    pas l'inverse. Il couvre trois ressources liées :
+    pas l'inverse. Il documente toutes les routes prévues pour le MVP ; seules
+    `GET /items` et `GET /items/{id}` sont implémentées pour l'instant.
+
+    Quatre racines métier :
 
     - **Utilisateurs** (`/users`) : les membres de la plateforme ;
-    - **Objets** (`/items`) : les objets proposés en don, en prêt ou en échange, chacun appartenant à un utilisateur ;
-    - **Réservations** (`/reservations`) : la demande d'un utilisateur sur l'objet d'un autre.
+    - **Objets** (`/items`) : les objets proposés en don, en prêt ou en échange, avec leurs photos, les intérêts marqués par les membres, leur passeport et leurs transferts de propriété ;
+    - **Réservations** (`/reservations`) : la demande d'un membre sur l'objet d'un autre (don ou prêt), avec la décision du propriétaire, l'annulation et le retour ;
+    - **Échanges** (`/exchanges`) : les échanges directs ou circulaires suggérés par le moteur, avec les acceptations et l'annulation.
+
+    Deux racines techniques : **Sessions** (`/sessions`, connexion) et **Catégories** (`/categories`, liste fixe).
 
     Conventions : JSON, noms de champs en anglais `camelCase`, dates au format ISO 8601.
   contact:
@@ -685,6 +691,192 @@ paths:
         "409": { $ref: "#/components/responses/ReservationClosed" }
         "422": { $ref: "#/components/responses/NotALoan" }
 
+  /exchanges:
+    get:
+      operationId: listExchanges
+      summary: Lister mes échanges et suggestions
+      description: |
+        Un membre voit les échanges auxquels il participe ; un administrateur voit tout.
+        Les suggestions du moteur sont les échanges au statut `suggested`.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: "`suggested` pour n'avoir que les suggestions en attente."
+          schema: { $ref: "#/components/schemas/ExchangeStatus" }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Une page d'échanges.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExchangePage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: createExchange
+      summary: Proposer un échange (moteur)
+      description: |
+        Réservé au moteur de suggestions (rôle système). Crée une suggestion de 2 ou 3
+        participants, au statut `suggested`. Les objets concernés sont réservés
+        temporairement et la suggestion expire si tous n'ont pas accepté à temps.
+        Chaque participant est prévenu par email.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewExchange" }
+            examples:
+              echange-a-trois:
+                summary: Échange circulaire entre Camille, Yanis et Inès
+                value:
+                  participants:
+                    - { userId: 12, givesItemId: 310, receivesItemId: 320 }
+                    - { userId: 13, givesItemId: 320, receivesItemId: 340 }
+                    - { userId: 14, givesItemId: 340, receivesItemId: 310 }
+      responses:
+        "201":
+          description: Suggestion créée.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exchange" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ItemEngaged" }
+        "422": { $ref: "#/components/responses/InconsistentParticipants" }
+
+  /exchanges/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getExchange
+      summary: Consulter un échange
+      description: |
+        Réservé aux participants et aux administrateurs. Montre qui a déjà accepté. Une fois
+        l'échange conclu, chaque participant voit l'email de la personne avec qui il échange.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: L'échange demandé.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Exchange" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /exchanges/{id}/acceptances:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listExchangeAcceptances
+      summary: Lister les acceptations d'un échange
+      description: Réservé aux participants et aux administrateurs.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Les acceptations reçues.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 3
+                items: { $ref: "#/components/schemas/Acceptance" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: acceptExchange
+      summary: Accepter un échange
+      description: |
+        Réservé à un participant, pour lui-même (il vient de l'authentification, pas de corps).
+        Quand la dernière acceptation arrive et que tous les objets sont encore disponibles,
+        l'échange passe à `completed` en une seule transaction et les transferts sont créés.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Acceptation enregistrée.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Acceptance" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ExchangeClosed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /exchanges/{id}/cancellation:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getExchangeCancellation
+      summary: Consulter l'annulation d'un échange
+      description: Réservé aux participants et aux administrateurs. 404 si l'échange est inconnu ou non annulé.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: L'annulation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExchangeCancellation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: cancelExchange
+      summary: Refuser ou annuler un échange
+      description: |
+        Un participant refuse la suggestion ou annule l'échange avant sa conclusion. Le job
+        d'expiration utilise la même ressource (`cancelledBy` vaut alors `null`).
+        Les objets réservés temporairement redeviennent disponibles.
+      tags: [Échanges]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewCancellation" }
+            examples:
+              refus:
+                summary: Yanis refuse la suggestion
+                value:
+                  reason: L'objet proposé ne m'intéresse plus.
+      responses:
+        "201":
+          description: Échange annulé.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExchangeCancellation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ExchangeClosed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /sessions:
     post:
       operationId: createSession
@@ -1047,6 +1239,41 @@ components:
                 status: 422
                 detail: La réservation 88 n'a pas été acceptée.
 
+    InconsistentParticipants:
+      description: |
+        Suggestion invalide : champ invalide (`validation-error`) ou participants incohérents,
+        par exemple un objet donné qui n'est reçu par personne (`inconsistent-participants`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          example:
+            type: /problems/inconsistent-participants
+            title: Participants incohérents
+            status: 422
+            detail: L'objet 340 est reçu mais n'est donné par aucun participant.
+    ExchangeClosed:
+      description: |
+        L'échange n'accepte plus cette action : acceptation déjà donnée (`already-accepted`),
+        échange déjà annulé ou conclu (`exchange-closed`). Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            deja-accepte:
+              summary: Deuxième acceptation du même participant
+              value:
+                type: /problems/already-accepted
+                title: Déjà accepté
+                status: 409
+                detail: Vous avez déjà accepté l'échange 501.
+            ferme:
+              summary: Échange annulé ou conclu
+              value:
+                type: /problems/exchange-closed
+                title: Échange clos
+                status: 409
+                detail: L'échange 501 a expiré.
+
     InvalidCredentials:
       description: Email ou mot de passe incorrect.
       content:
@@ -1124,6 +1351,90 @@ components:
             data:
               type: array
               items: { $ref: "#/components/schemas/Reservation" }
+
+    # --- Échanges ---
+    ExchangeStatus:
+      type: string
+      description: |
+        `suggested` : en attente des acceptations ; `completed` : tous ont accepté, objets
+        transférés ; `cancelled` : refusé, annulé ou expiré.
+      enum: [suggested, completed, cancelled]
+    ParticipantPlan:
+      type: object
+      description: Ce qu'un participant donne et reçoit.
+      required: [userId, givesItemId, receivesItemId]
+      properties:
+        userId: { type: integer, format: int64, minimum: 1 }
+        givesItemId: { type: integer, format: int64, minimum: 1 }
+        receivesItemId: { type: integer, format: int64, minimum: 1 }
+    Participant:
+      allOf:
+        - $ref: "#/components/schemas/ParticipantPlan"
+        - type: object
+          required: [accepted]
+          properties:
+            accepted: { type: boolean, readOnly: true }
+            contactEmail:
+              type: [string, "null"]
+              format: email
+              readOnly: true
+              description: Email de la personne dont il reçoit l'objet, révélé une fois l'échange conclu.
+    Exchange:
+      type: object
+      required: [id, status, participants, expiresAt, createdAt]
+      properties:
+        id: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [501] }
+        status: { $ref: "#/components/schemas/ExchangeStatus" }
+        participants:
+          type: array
+          minItems: 2
+          maxItems: 3
+          items: { $ref: "#/components/schemas/Participant" }
+        expiresAt: { type: string, format: date-time, readOnly: true, description: Limite pour que tous acceptent. }
+        createdAt: { type: string, format: date-time, readOnly: true }
+    NewExchange:
+      type: object
+      required: [participants]
+      additionalProperties: false
+      properties:
+        participants:
+          type: array
+          description: 2 participants (échange direct) ou 3 (échange circulaire).
+          minItems: 2
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/ParticipantPlan"
+            unevaluatedProperties: false
+    Acceptance:
+      type: object
+      required: [userId, date, exchangeStatus]
+      properties:
+        userId: { type: integer, format: int64, minimum: 1, readOnly: true, examples: [13] }
+        date: { type: string, format: date-time, readOnly: true }
+        exchangeStatus:
+          $ref: "#/components/schemas/ExchangeStatus"
+          description: Statut de l'échange après cette acceptation (`completed` si c'était la dernière).
+    ExchangeCancellation:
+      type: object
+      required: [exchangeId, cancelledBy, date]
+      properties:
+        exchangeId: { type: integer, format: int64, minimum: 1 }
+        cancelledBy:
+          type: [integer, "null"]
+          format: int64
+          minimum: 1
+          description: Auteur du refus ou de l'annulation ; `null` pour une expiration.
+        reason: { type: [string, "null"], maxLength: 500 }
+        date: { type: string, format: date-time }
+    ExchangePage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/Exchange" }
 
     # --- Sessions ---
     NewSession:
