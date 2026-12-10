@@ -22,7 +22,7 @@ info:
     identifier: LicenseRef-Proprietary
 servers:
   - url: http://localhost:5242
-    description: Développement local (`dotnet run --project src/ReUse.API`)
+    description: Développement local (dotnet run --project src/ReUse.API)
 tags:
   - name: Utilisateurs
     description: Inscription et profils des membres.
