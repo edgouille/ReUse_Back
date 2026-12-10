@@ -40,14 +40,18 @@ paths:
       tags: [Utilisateurs]
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
       responses:
         "200":
-          description: La liste des utilisateurs.
+          description: Une page d'utilisateurs.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/User" }
+              schema: { $ref: "#/components/schemas/UserPage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       operationId: createUser
       summary: S'inscrire
@@ -74,6 +78,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/EmailAlreadyUsed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /users/{id}:
     parameters:
@@ -90,6 +97,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     patch:
       operationId: updateUser
       summary: Modifier un profil
@@ -113,6 +122,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /items:
     get:
@@ -142,14 +156,15 @@ paths:
           in: query
           description: Objets d'un propriétaire donné.
           schema: { type: integer, format: int64, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
       responses:
         "200":
-          description: Les objets trouvés.
+          description: Une page d'objets.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/ItemSummary" }
+              schema: { $ref: "#/components/schemas/ItemPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       operationId: createItem
       summary: Publier un objet
@@ -178,6 +193,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /items/{id}:
     parameters:
@@ -194,6 +212,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Item" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     patch:
       operationId: updateItem
       summary: Modifier un objet
@@ -220,6 +240,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ItemEngaged" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /reservations:
     get:
@@ -244,14 +270,16 @@ paths:
           in: query
           description: Réservations d'un objet donné.
           schema: { type: integer, format: int64, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
       responses:
         "200":
-          description: Les réservations visibles par l'appelant.
+          description: Une page des réservations visibles par l'appelant.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Reservation" }
+              schema: { $ref: "#/components/schemas/ReservationPage" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       operationId: createReservation
       summary: Demander un objet
@@ -283,6 +311,10 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Reservation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409": { $ref: "#/components/responses/ItemUnavailable" }
+        "422": { $ref: "#/components/responses/ReservationRejected" }
 
   /reservations/{id}:
     parameters:
@@ -302,6 +334,10 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Reservation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /reservations/{id}/decision:
     parameters:
@@ -331,6 +367,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Decision" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationClosed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /reservations/{id}/cancellation:
     parameters:
@@ -362,6 +404,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Cancellation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationClosed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /reservations/{id}/return:
     parameters:
@@ -383,6 +431,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Return" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ReservationClosed" }
+        "422": { $ref: "#/components/responses/NotALoan" }
 
 components:
   securitySchemes:
@@ -398,13 +451,255 @@ components:
       required: true
       description: Identifiant de la ressource.
       schema: { type: integer, format: int64, minimum: 1 }
+    Page:
+      name: page
+      in: query
+      description: Numéro de page, à partir de 1.
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      description: Éléments par page, 100 au plus.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
 
   headers:
     Location:
       description: URI de la ressource créée.
       schema: { type: string, format: uri-reference }
 
+  # Une réponse par genre d'erreur, écrite une fois et pointée par les opérations.
+  # Toutes en application/problem+json (RFC 9457).
+  responses:
+    BadRequest:
+      description: Corps de requête illisible (JSON mal formé).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/bad-request
+            title: Requête illisible
+            status: 400
+            detail: Le corps de la requête n'est pas un JSON valide.
+    Unauthenticated:
+      description: Route protégée appelée sans être connecté.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/unauthenticated
+            title: Connexion requise
+            status: 401
+            detail: Connectez-vous pour effectuer cette action.
+    Forbidden:
+      description: Connecté, mais sans le rôle ou les droits requis.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/forbidden
+            title: Accès refusé
+            status: 403
+            detail: Seul le propriétaire de l'objet peut le modifier.
+    NotFound:
+      description: La ressource désignée dans le chemin n'existe pas.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/not-found
+            title: Ressource introuvable
+            status: 404
+            detail: L'objet 999 n'existe pas.
+            instance: /items/999
+    ValidationError:
+      description: |
+        Un champ, un filtre ou un paramètre est invalide. Le client lit `errors` :
+        pour chaque champ en faute, la liste des messages à afficher.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          example:
+            type: /problems/validation-error
+            title: Requête invalide
+            status: 422
+            detail: Un ou plusieurs champs sont invalides.
+            instance: /items
+            errors:
+              mode: ["Valeurs permises : donation, loan, exchange."]
+              title: ["Le titre est obligatoire."]
+    EmailAlreadyUsed:
+      description: Inscription avec un email déjà utilisé.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/email-already-used
+            title: Email déjà utilisé
+            status: 409
+            detail: Un compte existe déjà avec cet email.
+    ItemEngaged:
+      description: L'objet est engagé dans une réservation ou un échange en cours.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/item-engaged
+            title: Objet engagé
+            status: 409
+            detail: L'objet 301 fait l'objet d'une réservation acceptée.
+    ItemUnavailable:
+      description: L'objet est indisponible ou déjà réservé.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: /problems/item-unavailable
+            title: Objet indisponible
+            status: 409
+            detail: L'objet 301 est déjà réservé.
+            instance: /reservations
+    ReservationRejected:
+      description: |
+        Demande invalide : champ invalide (`validation-error`), objet inconnu ou
+        appartenant au demandeur (`own-item`), objet en mode échange (`mode-mismatch`),
+        période de prêt absente ou incohérente (`invalid-period`). Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          examples:
+            periode-invalide:
+              summary: Prêt sans période cohérente
+              value:
+                type: /problems/invalid-period
+                title: Période de prêt invalide
+                status: 422
+                detail: La date de fin doit suivre la date de début.
+                instance: /reservations
+                errors:
+                  endDate: ["Doit être postérieure à startDate."]
+            propre-objet:
+              summary: Réservation de son propre objet
+              value:
+                type: /problems/own-item
+                title: Objet personnel
+                status: 422
+                detail: Vous ne pouvez pas réserver votre propre objet.
+                instance: /reservations
+            mode-echange:
+              summary: Réservation d'un objet en mode échange
+              value:
+                type: /problems/mode-mismatch
+                title: Mode incompatible
+                status: 422
+                detail: L'objet 310 ne circule que par échange.
+                instance: /reservations
+    ReservationClosed:
+      description: |
+        L'action ne correspond plus à l'état de la réservation : déjà décidée,
+        déjà annulée, déjà rendue ou pas encore acceptée. Le client lit `type`.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            deja-annulee:
+              summary: Réservation déjà annulée
+              value:
+                type: /problems/already-cancelled
+                title: Déjà annulée
+                status: 409
+                detail: La réservation 89 est déjà annulée.
+            deja-decidee:
+              summary: Décision déjà prise
+              value:
+                type: /problems/already-decided
+                title: Déjà décidée
+                status: 409
+                detail: La réservation 89 a déjà été acceptée.
+            pas-acceptee:
+              summary: Retour d'un prêt non accepté
+              value:
+                type: /problems/not-accepted
+                title: Réservation non acceptée
+                status: 409
+                detail: La réservation 89 n'a pas été acceptée.
+    NotALoan:
+      description: Paramètre invalide, ou retour déclaré sur un don (`mode-mismatch`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          example:
+            type: /problems/mode-mismatch
+            title: Mode incompatible
+            status: 422
+            detail: La réservation 88 est un don, pas un prêt.
+
   schemas:
+    # --- Erreurs (RFC 9457) ---
+    Problem:
+      type: object
+      description: Problem Details for HTTP APIs (RFC 9457). Des champs d'extension sont permis.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Identifie le genre d'erreur ; c'est ce champ que le client teste.
+          examples: [/problems/not-found]
+        title: { type: string, description: Résumé lisible, identique pour un même `type`. }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, description: Explication propre à cette occurrence. }
+        instance: { type: string, format: uri-reference }
+      additionalProperties: true
+    ValidationProblem:
+      description: Un `Problem` qui détaille les champs en faute.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          properties:
+            errors:
+              type: object
+              description: Pour chaque champ en faute, ses messages.
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+    # --- Pagination ---
+    PageMeta:
+      type: object
+      description: Champs communs à toutes les listes paginées.
+      required: [page, pageSize, totalItems]
+      properties:
+        page: { type: integer, minimum: 1, examples: [1] }
+        pageSize: { type: integer, minimum: 1, maximum: 100, examples: [20] }
+        totalItems: { type: integer, minimum: 0, examples: [42] }
+    UserPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/User" }
+    ItemPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/ItemSummary" }
+    ReservationPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: "#/components/schemas/Reservation" }
+
     # --- Utilisateurs ---
     User:
       type: object
