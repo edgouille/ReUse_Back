@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
+using ReUse.API.Documentation;
 using ReUse.Application;
 using ReUse.Infrastructure;
 
@@ -37,21 +38,16 @@ builder.Services
             return new UnprocessableEntityObjectResult(problem) { ContentTypes = { "application/problem+json" } };
         });
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
-
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
 
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 
 app.MapControllers();
 app.MapHealthChecks("/health");
+app.MapContractDocumentation();
 
 app.Run();
 
